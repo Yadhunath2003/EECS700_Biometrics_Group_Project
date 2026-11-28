@@ -109,11 +109,11 @@ galleryset = Path("/home/c743h357/EECS700/Project/GallerySet") #Use a different 
 probeset = Path("/home/c743h357/EECS700/Project/ProbeSet") #Use a different path or the location of the Probe Set in your device.
 
 galleryfiles = sorted(galleryset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Gallery Set's images/files and numerically sorts them by the numerical_sort() function.
-galleryimages = [{"path": g, "data": g.read_bytes()} for g in galleryfiles if g.is_file() and g.suffix.lower() == ".jpg"][:4] #This line finds the paths and data of the images of Gallery Set.
+galleryimages = [{"path": g, "data": g.read_bytes()} for g in galleryfiles if g.is_file() and g.suffix.lower() == ".jpg"] #This line finds the paths and data of the images of Gallery Set.
 print("Total number of images of Gallery Set =", len(galleryimages)) #This line prints the total number of images of Gallery Set.
 
 probefiles = sorted(probeset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Probe Set's images/files and numerically sorts them by the numerical_sort() function.
-probeimages = [{"path": p, "data": p.read_bytes()} for p in probefiles if p.is_file() and p.suffix.lower() == ".jpg"][:16] #This line finds the paths and data of the images of Probe Set.
+probeimages = [{"path": p, "data": p.read_bytes()} for p in probefiles if p.is_file() and p.suffix.lower() == ".jpg"] #This line finds the paths and data of the images of Probe Set.
 print("Total number of images of Probe Set =", len(probeimages)) #This line prints the total number of images of Probe Set.
 
 galleryimagedata = [np.array(Image.open(image["path"])) for image in galleryimages] #This line opens the images of Gallery Set, converts these images into Numpy arrays, and stores their data.
@@ -227,12 +227,16 @@ for t in range(1, matrixA.shape[1] + 1):
 ratesA = np.array(ratesA) #This line converts the list of identification rates into a Numpy array.
 ranksA = np.arange(1, matrixA.shape[1] + 1) #This line creates the Numpy array that contains the ranks.
 
+maxrate = np.max(ratesA) #This line finds the maximum identification rate.
+maxrank = np.where(ratesA == maxrate)[0][0] + 1 #This line finds the maximum identification rate's lowest rank.
+
 print(f"Lowest rank of the Score Matrix A: Rank-{np.min(ranksA)}. Its Identification Rate = " + str(ratesA[0]) + "%") #This line prints the lowest rank of the score matrix A and its identification rate.
 print(f"Highest rank of the Score Matrix A: Rank-{np.max(ranksA)}. Its Identification Rate = " + str(ratesA[-1]) + "%") #This line prints the highest rank of the score matrix A and its identification rate.
+print("Lowest rank with the maximum identification rate: Rank-" + str(maxrank) + ". Its Identification Rate = " + str(maxrate) + "%") #This line prints the lowest rank and its maximum identification rate.
 
 plt.figure(figsize = (8,5)) #This line increases the width and the height of the figure/image.
 plt.plot(range(1, matrixA.shape[1] + 1), ratesA, color = "blue") #This line plots the CMC curve by using the Ranks and their Rank-t Identification Rates of the score matrix A.
-plt.xlim(1, 1100) #This line sets the range of x-axis from 1 to 1100.
+plt.xlim(0, 1100) #This line sets the range of x-axis from 0 to 1100.
 plt.xlabel("Rank (t)") #This line provides the label of x-axis.
 plt.ylabel("Rank-t Identification Rate (%)") #This line provides the label of y-axis.
 plt.title("Cumulative Match Characteristic (CMC) curve of the Score Matrix A") #This line provides the title of this figure for the Cumulative Match Characteristic (CMC) curve of the score matrix A.
@@ -273,6 +277,20 @@ plt.annotate(f"({round(FARA[EERindex], 2)}, {round(FRRA[EERindex], 2)})", xy = (
 plt.legend() #This line includes a legend that identifies the ROC curve and the Equal Error Rate of the score matrix A.
 plt.grid() #This line adds visible grid lines to this figure.
 plt.savefig("ReceiverOperatingCharacteristicCurve.png") #This line saves this figure as ReceiverOperatingCharacteristicCurve.png file.
+plt.show() #This line displays this figure.
+
+plt.figure(figsize = (8,5)) #This line increases the width and the height of the figure/image.
+plt.plot(thresholdsA, FARA, color = "blue", label = "FAR curve") #This line plots the Error Rate curve of the False Accept Rates of the score matrix A.
+plt.plot(thresholdsA, FRRA, color = "red", label = "FRR curve") #This line plots the Error Rate curve of the False Reject Rates of the score matrix A.
+plt.xlabel("Threshold") #This line provides the label of x-axis.
+plt.ylabel("Error Rate") #This line provides the label of y-axis.
+plt.title("Error Rate curves of the Score Matrix A") #This line provides the title of this figure for the Error Rate curves of the score matrix A.
+plt.axvline(x = thresholdsA[EERindex], linestyle = "--", color = "black", label = "Threshold") #This line adds a black vertical line to locate the corresponding threshold of the Equal Error Rate.
+plt.scatter(thresholdsA[EERindex], EER, color = "green", label = "EER (FAR = FRR)", zorder = 10) #This line adds a green scatter point at the intersection of the Error Rate curves of the score matrix A.
+plt.annotate(f"({round(thresholdsA[EERindex], 5)}, {round(EER, 5)})", xy = (thresholdsA[EERindex], EER), xytext = (5, 5), textcoords = "offset points", fontsize = 8, color = "black") #This line displays the rounded coordinates of the green scatter point of the Equal Error Rate of the Error Rate curves of the score matrix A.
+plt.legend(loc = "upper left") #This line includes a legend that identifies the Error Rate curves, the threshold, and the green scatter point of the score matrix A.
+plt.grid() #This line adds visible grid lines to this figure.
+plt.savefig("ErrorRateCurves.png") #This line saves this figure/image as ErrorRateCurves.png file.
 plt.show() #This line displays this figure.
 endtime5 = time.time() #This line records the end time of the ROC curve of the score matrix A.
 print("Total ROC Curve runtime =", (endtime5 - starttime5), "sec or", ((endtime5 - starttime5)/60), "min\n") #This line prints the total execution time of the ROC curve and a new line.
