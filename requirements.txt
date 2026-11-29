@@ -1,11 +1,9 @@
+# Python 3.9 - 3.11 (insightface/onnxruntime have no reliable wheels for 3.12+)
+# insightface needs Microsoft C++ Build Tools on Windows
 numpy
-scipy
-scikit-learn
 pandas
 matplotlib
-tqdm
 opencv-python
-insightface
 onnxruntime
-torch
-torchvision
+insightface
+# GPU (optional): replace onnxruntime with onnxruntime-gpu and run with --ctx 0

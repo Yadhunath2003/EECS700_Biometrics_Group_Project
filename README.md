@@ -1,43 +1,68 @@
-# EECS700_Biometrics_Group_Project
+# EECS 700: Lightweight Face Recognition System
 
-### Model Choice
+Binary face templates (pretrained ArcFace, 512 bits) compared with normalized Hamming distance.
 
-**Option 1**: ArcFace (InsightFace, buffalo_l) or our main model
+Pipeline: InsightFace `buffalo_l` (RetinaFace detection, ArcFace ResNet-50) -> 512-D embedding -> per-dimension gallery-median threshold -> 512-bit template -> 3976 x 994 Hamming score matrix -> d', CMC, ROC/EER, per-condition analysis.
 
-- It's widely used for strong face recognition model that cleanly separates identities.
-- It's easy to set up: one pip package handles detection, alignment, and the 512-D embedding.
-- Its face detector copes reasonably well with profile faces.
+## Setup
 
-**Option 2:** AdaFace (IR-101) or our comparison model
+Python 3.11 is recommended (3.9 - 3.11 supported). On Windows, install Microsoft C++ Build Tools ("Desktop development with C++") first.
 
-- It's built to handle degraded images, so it may do better on our noisy and blurred probe images.
-- There is more setup work: clone the GitHub repo, download the weights, and align the images' faces.
+```powershell
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
 
-**Plan**
+The `buffalo_l` model (~280 MB) downloads automatically to `~/.insightface/models` on the first run.
 
-- ArcFace is generating binary templates for 41.8 minutes and currently providing the d'value = 7.18999 since the histogram is properly separating the scores' distrubutions.
-- Try AdaFace to see if its final results > ArcFace's current results.
-- Run these 2 models with the same preprocessing and binarization techniques.
-- The model with the high d′ becomes our final system for Q2–Q7.
-- Get ArcFace working end to end first. Then, add AdaFace.
+## Dataset paths
 
-**Binarization (for both)**
+Extract `GallerySet.rar` and `ProbeSet.rar`. Folders may contain sub-folders; the script searches them recursively for images named `subjectXXX_imgN` (e.g. `subject001_img1.jpg`).
 
-- Normalize the embedding, project it to more dimensions with a fixed random matrix, and set each bit to 1 if the embedding value >= 0. If not, then set the bit to 0.
-- Compare templates with normalized Hamming distance.
+Default paths are set at the top of `main()` in `face_recognition_pipeline.py` (`BASE`). Either edit `BASE` or pass paths on the command line. `--gallery` and `--probe` accept more than one folder.
 
-### Extra-credit flow: concatenating bit strings
+## Run
 
-Each image (gallery AND probe)
-   │
-   ├─► ArcFace ─► 512-D embedding ─► binarize ─► bits A (e.g. 2048 bits)
-   │
-   └─► AdaFace ─► 512-D embedding ─► binarize ─► bits B (e.g. 2048 bits)
-                                                     │
-                     Template = [ bits A | bits B ]  (4096 bits)
-                                                     │
-        Hamming distance on the full template = A's distance + B's distance
-                                                     │
-        New 994 × 994 score matrix for the weakest condition (from Q7)
-                                                     │
-        Revised d′ →  Δd′ = revised d′ − baseline d′  (need Δd′ > 1.5)
+```powershell
+python face_recognition_pipeline.py
+```
+
+With explicit paths:
+
+```powershell
+python face_recognition_pipeline.py --gallery "D:\data\GallerySet" --probe "D:\data\ProbeSet" --out "D:\data\results"
+```
+
+With the bonus (improved templates for the weakest probe condition):
+
+```powershell
+python face_recognition_pipeline.py --bonus
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--gallery` | `BASE\GallerySet`, `BASE\__GallerySet` | gallery folder(s) |
+| `--probe` | `BASE\ProbeSet`, `BASE\__ProbeSet` | probe folder(s) |
+| `--out` | `BASE\results` | output folder |
+| `--ctx` | `-1` | `-1` CPU, `0` first GPU |
+| `--bonus` | off | run the bonus method |
+| `--bonus_bits` | `4096` | bonus template length |
+| `--seed` | `700` | random seed for the bonus |
+
+CPU runtime is roughly 10 to 20 minutes; `--bonus` roughly doubles it.
+
+## Outputs (in `--out`)
+
+| File | Content |
+|---|---|
+| `GallerySet_binary.csv`, `ProbeSet_binary.csv` | 512-bit binary templates (Task 1) |
+| `GallerySet_features.csv`, `ProbeSet_features.csv` | raw 512-D features |
+| `score_matrix_all.csv` | 3976 x 994 score matrix A (Task 2) |
+| `dist_all.png`, `cmc_all.png`, `roc_all.png` | Tasks 3, 5, 6 |
+| `score_matrix_<cond>.csv`, `dist_<cond>.png` | Q7, for noisy, profile, blurred, occluded |
+| `snippets_Q1_Q2.txt` | feature and binary snippets for the slides |
+| `metrics.txt`, `metrics.json` | d', rank-1, lowest rank at max accuracy, EER, Q7 table |
+| `detection_log.csv` | how each face was located |
+| `bonus_*` | only with `--bonus` |
