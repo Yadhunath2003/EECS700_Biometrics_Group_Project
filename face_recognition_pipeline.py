@@ -51,6 +51,7 @@ Outputs (in --out)
 """
 
 import argparse
+import gc
 import json
 import os
 import re
@@ -74,18 +75,21 @@ ARC_SIZE = 112
 # --------------------------------------------------------------------------------------
 # Data loading
 # --------------------------------------------------------------------------------------
-def list_images(root):
+def list_images(roots):
     """Return a DataFrame [subject, sample, label, path] sorted by subject then sample."""
+    if isinstance(roots, (str, Path)):
+        roots = [roots]
     rows = []
-    for p in Path(root).rglob("*"):
-        if p.is_file() and p.suffix.lower() in IMG_EXT:
-            m = NAME_RE.search(p.stem)
-            if m:
-                subj, samp = m.group(1).lower(), m.group(2).lower()
-                rows.append({"subject": subj, "sample": samp,
-                             "label": f"{subj}_{samp}", "path": str(p)})
+    for root in roots:
+        for p in Path(root).rglob("*"):
+            if p.is_file() and p.suffix.lower() in IMG_EXT:
+                m = NAME_RE.search(p.stem)
+                if m:
+                    subj, samp = m.group(1).lower(), m.group(2).lower()
+                    rows.append({"subject": subj, "sample": samp,
+                                 "label": f"{subj}_{samp}", "path": str(p)})
     if not rows:
-        sys.exit(f"No images matching subjectXXX_imgN found under {root}")
+        sys.exit(f"No images matching subjectXXX_imgN found under {roots}")
     df = pd.DataFrame(rows).drop_duplicates("label")
     df["_sid"] = df["subject"].str.extract(r"(\d+)").astype(int)
     df["_smp"] = df["sample"].str.extract(r"(\d+)").astype(int)
@@ -149,7 +153,7 @@ class ArcFaceExtractor:
                 return self.face_align.norm_crop(padded, landmark=kps, image_size=ARC_SIZE), f"padded@{t}"
         return cv2.resize(img, (ARC_SIZE, ARC_SIZE), interpolation=cv2.INTER_AREA), "fallback_resize"
 
-    def embed(self, crops, flip_tta=False, batch=64):
+    def embed(self, crops, flip_tta=False, batch=16):
         out = []
         for i in range(0, len(crops), batch):
             chunk = crops[i:i + batch]
@@ -157,6 +161,8 @@ class ArcFaceExtractor:
             if flip_tta:
                 f = f + self.rec.get_feat([cv2.flip(c, 1) for c in chunk])
             out.append(f)
+            del chunk, f
+        gc.collect()
         feats = np.vstack(out).astype(np.float32)
         return feats / np.linalg.norm(feats, axis=1, keepdims=True)
 
@@ -171,6 +177,8 @@ def extract(extractor, df, robust=False, flip_tta=False, tag=""):
         if (k + 1) % 200 == 0 or k + 1 == n:
             print(f"  [{tag}] aligned {k + 1}/{n}", flush=True)
     feats = extractor.embed(crops, flip_tta=flip_tta)
+    del crops
+    gc.collect()
     return feats, how
 
 
@@ -350,13 +358,22 @@ def evaluate(A, probe_subj, gallery_subj, n_bits, out, tag, title, full=True):
 # --------------------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description="EECS 700 binary-template face recognition")
-    ap.add_argument("--gallery", required=True, help="Path to extracted GallerySet folder")
-    ap.add_argument("--probe", required=True, help="Path to extracted ProbeSet folder")
-    ap.add_argument("--out", default="results", help="Output folder")
+    BASE = r"C:\Users\carib\Desktop\School\EECS 700\Project"
+    ap.add_argument("--gallery", nargs="+",
+                    default=[BASE + r"\GallerySet", BASE + r"\__GallerySet"],
+                    help="Path(s) to extracted GallerySet folder(s)")
+    ap.add_argument("--probe", nargs="+",
+                    default=[BASE + r"\ProbeSet", BASE + r"\__ProbeSet"],
+                    help="Path(s) to extracted ProbeSet folder(s)")
+    ap.add_argument("--out", default=BASE + r"\results", help="Output folder")
     ap.add_argument("--ctx", type=int, default=-1, help="-1 = CPU, 0 = first GPU")
     ap.add_argument("--bonus", action="store_true", help="Run bonus improvement on weakest condition")
     ap.add_argument("--bonus_bits", type=int, default=4096, help="SimHash length for bonus")
     ap.add_argument("--seed", type=int, default=700)
+    ap.add_argument("--whiten", type=int, default=0,
+                    help="bonus: PCA-whiten to this many dims (fit on gallery) before hashing; 0 = off")
+    ap.add_argument("--reuse_bonus", action="store_true",
+                    help="bonus: reuse cached bonus features instead of re-extracting")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -417,13 +434,26 @@ def main():
         print(f"Bonus: improving weakest condition '{weakest}' ({samp}) ...")
         idx = np.where(prb["sample"] == samp)[0]
         sub = prb.iloc[idx].reset_index(drop=True)
-        gf2, _ = extract(ext, gal, robust=True, flip_tta=True, tag="bonus-gallery")
-        pf2, how2 = extract(ext, sub, robust=True, flip_tta=True, tag=f"bonus-{weakest}")
+        cache = out / f"bonus_features_{weakest}.npz"
+        if args.reuse_bonus and cache.exists():
+            z = np.load(cache)
+            gf2, pf2 = z["gf2"], z["pf2"]
+            print(f"Loaded cached bonus features from {cache.name}")
+        else:
+            gf2, _ = extract(ext, gal, robust=True, flip_tta=True, tag="bonus-gallery")
+            pf2, how2 = extract(ext, sub, robust=True, flip_tta=True, tag=f"bonus-{weakest}")
+            np.savez(cache, gf2=gf2, pf2=pf2)
         mu = gf2.mean(axis=0)                                  # center on gallery mean
+        gz, pz = gf2 - mu, pf2 - mu
+        if args.whiten > 0:                                    # PCA whitening, fit on gallery only
+            evals, evecs = np.linalg.eigh(np.cov(gz, rowvar=False))
+            top = np.argsort(evals)[::-1][:args.whiten]
+            T = (evecs[:, top] / np.sqrt(evals[top] + 1e-6)).astype(np.float32)
+            gz, pz = gz @ T, pz @ T
         rng = np.random.default_rng(args.seed)
-        W = rng.standard_normal((gf2.shape[1], args.bonus_bits)).astype(np.float32)
-        gb2 = ((gf2 - mu) @ W > 0).astype(np.uint8)            # SimHash: random hyperplanes
-        pb2 = ((pf2 - mu) @ W > 0).astype(np.uint8)
+        W = rng.standard_normal((gz.shape[1], args.bonus_bits)).astype(np.float32)
+        gb2 = (gz @ W > 0).astype(np.uint8)                    # SimHash: random hyperplanes
+        pb2 = (pz @ W > 0).astype(np.uint8)
         template_frame(gal, gb2, "b").to_csv(out / "bonus_GallerySet_binary.csv", index=False)
         template_frame(sub, pb2, "b").to_csv(out / f"bonus_ProbeSet_{weakest}_binary.csv", index=False)
         A2 = hamming_matrix(pb2, gb2)
@@ -431,7 +461,8 @@ def main():
         r = evaluate(A2, sub["subject"], gal["subject"], args.bonus_bits, out, f"bonus_{weakest}",
                      f"BONUS {weakest} probes (flip-TTA + {args.bonus_bits}-bit SimHash)")
         r["delta_d_prime"] = r["d_prime"] - metrics["conditions"][weakest]["d_prime"]
-        r["method"] = (f"padded low-threshold re-detection + horizontal-flip TTA + "
+        wtxt = f"PCA-whitening ({args.whiten} dims) + " if args.whiten > 0 else ""
+        r["method"] = (f"padded low-threshold re-detection + horizontal-flip TTA + {wtxt}"
                        f"{args.bonus_bits}-bit random-hyperplane hashing (seed {args.seed})")
         metrics["bonus"] = r
 
