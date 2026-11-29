@@ -1,0 +1,83 @@
+{
+  "model": "InsightFace buffalo_l ArcFace (ResNet-50, WebFace600K)",
+  "feature_dim": 512,
+  "template_bits": 512,
+  "binarization": "bit = 1 if feature > per-dimension gallery median else 0",
+  "all": {
+    "d_prime": 7.182429790496826,
+    "genuine_mean": 0.13956591486930847,
+    "genuine_std": 0.06626956909894943,
+    "impostor_mean": 0.5003629326820374,
+    "impostor_std": 0.025595109909772873,
+    "n_genuine": 3976,
+    "n_impostor": 3948168,
+    "rank1": 1.0,
+    "max_identification_rate": 1.0,
+    "lowest_rank_at_max": 1,
+    "eer": 1.1397691283653582e-06,
+    "eer_threshold": 0.333984375
+  },
+  "conditions": {
+    "noisy": {
+      "d_prime": 9.961604118347168,
+      "genuine_mean": 0.14809560775756836,
+      "genuine_std": 0.04291975870728493,
+      "impostor_mean": 0.5003544092178345,
+      "impostor_std": 0.0256668571382761,
+      "n_genuine": 994,
+      "n_impostor": 987042,
+      "rank1": 1.0,
+      "max_identification_rate": 1.0,
+      "lowest_rank_at_max": 1,
+      "eer": 1.0131281141025408e-06,
+      "eer_threshold": 0.3046875,
+      "n_probe": 994
+    },
+    "profile": {
+      "d_prime": 7.544801712036133,
+      "genuine_mean": 0.22519099712371826,
+      "genuine_std": 0.04489195719361305,
+      "impostor_mean": 0.5002767443656921,
+      "impostor_std": 0.025365719571709633,
+      "n_genuine": 994,
+      "n_impostor": 987042,
+      "rank1": 1.0,
+      "max_identification_rate": 1.0,
+      "lowest_rank_at_max": 1,
+      "eer": 5.065640570512704e-07,
+      "eer_threshold": 0.333984375,
+      "n_probe": 994
+    },
+    "blurred": {
+      "d_prime": 16.80642318725586,
+      "genuine_mean": 0.0910305604338646,
+      "genuine_std": 0.023001739755272865,
+      "impostor_mean": 0.5004118084907532,
+      "impostor_std": 0.02564380317926407,
+      "n_genuine": 994,
+      "n_impostor": 987042,
+      "rank1": 1.0,
+      "max_identification_rate": 1.0,
+      "lowest_rank_at_max": 1,
+      "eer": 0.0,
+      "eer_threshold": 0.23046875,
+      "n_probe": 994
+    },
+    "occluded": {
+      "d_prime": 12.854941368103027,
+      "genuine_mean": 0.09394649416208267,
+      "genuine_std": 0.036591362208127975,
+      "impostor_mean": 0.500408947467804,
+      "impostor_std": 0.025702428072690964,
+      "n_genuine": 994,
+      "n_impostor": 987042,
+      "rank1": 1.0,
+      "max_identification_rate": 1.0,
+      "lowest_rank_at_max": 1,
+      "eer": 0.0,
+      "eer_threshold": 0.201171875,
+      "n_probe": 994
+    }
+  },
+  "weakest_condition": "profile"
+}
