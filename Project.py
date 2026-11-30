@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt #This line uses and imports the modules of Matpl
 import re #This line uses and imports the modules of RE for searching and matching regular expressions.
 from pathlib import Path #This line uses and imports the modules of Pathlib for using and managing paths of huge datasets.
 from PIL import Image #This line uses and imports the modules of PIL for opening and manipulating images from huge datasets.
-from insightface.app import FaceAnalysis #This line uses and imports the modules of InsightFace for downloading and accessing the pre-trained Deep Learning model like ArcFace ResNet50.
+from insightface.app import FaceAnalysis #This line uses and imports the modules of InsightFace for downloading and accessing the pre-trained Deep Learning model like ArcFace-ResNet50.
 import warnings #This line uses and imports the modules of Warnings for ignoring and suppressing the model's warnings during model execution.
 import time #This line uses and imports the modules of Time for finding and measuring the execution time and intervals of the code lines.
 
@@ -16,7 +16,7 @@ def numerical_sort(path):
     return number #This line returns the number.
 
 """
-These 21 lines that are below this multi-line comment define the extraction_embeddings() function that uses the images of the Gallery Set and the Probe Set folders and the pre-trained deep learning model like ArcFace ResNet50 to create embedding vectors and checks if the images are extracted successfully.
+These 21 lines that are below this multi-line comment define the extraction_embeddings() function that uses the images of the Gallery Set and the Probe Set folders and the pre-trained deep learning model like ArcFace-ResNet50 to perform preprocessing methods like color conversion and face cropping and create embedding vectors and checks if the images are extracted successfully.
 """
 def extraction_embeddings(image_list, mod):
     embeddings = [] #This line creates an empty list for the embedding vectors.
@@ -28,8 +28,8 @@ def extraction_embeddings(image_list, mod):
         imagepath = i["path"] #This line uses the image path.
         img = Image.open(imagepath).convert("RGB") #This line open the image and converts it into RGB image. 
         img = np.array(img) #This line converts the image into a Numpy array.
-        img = img[:, :, ::-1].copy() #This line reverse the image format and creates a copy of the image array.
-        faces = mod.get(img) #This line uses the pre-trained deep learning model to detect faces.
+        img = img[:, :, ::-1].copy() #This line reverses the image format and creates a copy of the image array for InsightFace format.
+        faces = mod.get(img) #This line uses the pre-trained deep learning model to detect faces in images and identifies facial landmarks.
 	#This if-statement with 3 lines checks if the image has a face.
         if (len(faces) == 0):
             failedimages.append(imagepath) #This line appends or includes the failed images' paths in the failedimages variable.
@@ -56,9 +56,9 @@ def extraction_ids(image_paths):
     return subjectids, imageids #This line returns the 2 lists of subject IDs and image IDs.
   
 """
-These 10 lines that are below this multi-line comment define the binary_csv() function that stores original data of embedding vectors in a DataFrame and binary data of embedding vectors in another DataFrame and uses a separate binarization method.
+These 10 lines that are below this multi-line comment define the binary_csv_results() function that stores original data of embedding vectors in a DataFrame and binary data of embedding vectors in another DataFrame and uses a separate binarization method.
 """  
-def binary_csv(embeddings, subjectids, imageids, name):
+def binary_csv_results(embeddings, subjectids, imageids, name):
     df = pd.DataFrame(embeddings, columns = [(i+1) for i in range(embeddings.shape[1])]) #This line creates a DataFrame to include the embedding vectors and column labels.
     df.insert(0, "ImageID", imageids) #This line inserts a column to store the image IDs.
     df.insert(0, "SubjectID", subjectids) #This line inserts another column to store the subject IDs.
@@ -122,9 +122,9 @@ probeimagedata = [np.array(Image.open(image["path"])) for image in probeimages] 
 print("Gallery Set's Images' size:", {g.shape for g in galleryimagedata}) #This line prints the size of the images of Gallery Set. 
 print("Probe Set's Images' size:", {p.shape for p in probeimagedata}, "\n") #This line prints the size of the images of Probe Set and a new line.
 
-model = FaceAnalysis(name = "buffalo_l", providers = ["CPUExecutionProvider"]) #This line uses and loads the pre-trained deep learning model package.
+model = FaceAnalysis(name = "buffalo_l", providers = ["CPUExecutionProvider"]) #This line uses and loads the pre-trained deep learning model's package.
 model.prepare(ctx_id = -1) #This line prepares and runs the model on CPU.
-print("Pre-trained model ArcFace ResNet50 is loaded successfully.") #This line prints the message if the model is downloaded and used successfully.
+print("Pre-trained model ArcFace-ResNet50 is loaded successfully.") #This line prints the message if the model is downloaded and used successfully.
 warnings.filterwarnings("ignore", category = FutureWarning, module = "insightface.utils.face_align") #This line ignores and suppresses the warnings of the model.
 
 starttime = time.time() #This line records the start time of the embedding of the images of Gallery and Probe Sets. 
@@ -143,8 +143,8 @@ print("Total Image Embedding runtime =", (endtime - starttime), "sec or", ((endt
 gallerysubjectids, galleryimageids = extraction_ids(gallerysuccess) #This line uses the extraction_ids() function to extract the subject and image IDs of the images of Gallery Set.
 probesubjectids, probeimageids = extraction_ids(probesuccess) #This line uses the extraction_ids() function to extract the subject and image IDs of the images of Probe Set.
 
-binary_csv(galleryembeddings, gallerysubjectids, galleryimageids, "GallerySet") #This line uses the binary_csv() function to create the binary templates of Gallery Set.
-binary_csv(probeembeddings, probesubjectids, probeimageids, "ProbeSet") #This line uses the binary_csv() function to create the binary templates of Probe Set.
+binary_csv_results(galleryembeddings, gallerysubjectids, galleryimageids, "GallerySet") #This line uses the binary_csv_results() function to create the binary templates of Gallery Set.
+binary_csv_results(probeembeddings, probesubjectids, probeimageids, "ProbeSet") #This line uses the binary_csv_results() function to create the binary templates of Probe Set.
 
 galleryreaddf = pd.read_csv("GallerySet_embedding.csv") #This line reads and stores the GallerySet_embedding.csv file in a separate DataFrame.
 probereaddf = pd.read_csv("ProbeSet_embedding.csv") #This line reads and stores the ProbeSet_embedding.csv file in a separate DataFrame.
