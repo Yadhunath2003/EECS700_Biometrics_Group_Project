@@ -227,6 +227,10 @@ for t in range(1, matrixA.shape[1] + 1):
 ratesA = np.array(ratesA) #This line converts the list of identification rates into a Numpy array.
 ranksA = np.arange(1, matrixA.shape[1] + 1) #This line creates the Numpy array that contains the ranks.
 
+missed_rank1 = [(Adf.index[i], Adf.columns[rankedvaluesA[i, 0]], float(matrixA[i, rankedvaluesA[i, 0]])) for i in range(matrixA.shape[0]) if probesubjectids[i] != gallerysubjectids[rankedvaluesA[i, 0]]] #This line checks the incorrect probe images at Rank-1.
+print("Missed Rank-1 probe images:", missed_rank1) #This line prints the missed probe images.
+print("Number of missed Rank-1 probe images:", len(missed_rank1))  #This line prints the missed probe images' count.
+
 maxrate = np.max(ratesA) #This line finds the maximum identification rate.
 maxrank = np.where(ratesA == maxrate)[0][0] + 1 #This line finds the maximum identification rate's lowest rank.
 
