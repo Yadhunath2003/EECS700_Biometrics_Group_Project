@@ -216,12 +216,12 @@ print("Total System Performance runtime =", (endtime3 - starttime3), "sec or", (
 
 starttime4 = time.time() #This line records the start time of the CMC curve of the score matrix A.
 matrixA = np.array(Adf) #This line converts this score matrix into a Numpy array.
-rankedvaluesA = np.take_along_axis(matrixA, np.argsort(matrixA, axis = 1), axis = 1) #This line finds and sorts the column indices of rows by these scores in an ascending order.
+rankedvaluesA = np.argsort(matrixA, axis = 1) #This line finds and sorts the column indices of rows by these scores in an ascending order.
 ratesA = [] #This line creates an empty list for the identification rates.
 
 #The for-loop with 4 lines uses these scores to use the ranks and calculate their corresponding Rank-t Identification Rates of the right matches for the probes.
 for t in range(1, matrixA.shape[1] + 1):
-    correctmatch = [genuinescoresA[i] in rankedvaluesA[i, :t] for i in range(matrixA.shape[0])] #This line determines the total number of right matches in t identities.
+    correctmatch = [probesubjectids[i] in [gallerysubjectids[j] for j in rankedvaluesA[i, :t]] for i in range(matrixA.shape[0])] #This line determines the total number of right matches in t identities.
     identificationrate = np.mean(correctmatch) * 100 #This line calculates the Rank-t Identification Rates of the ranks by the proportions of these right matches and the percentages of these proportions.
     ratesA.append(identificationrate) #This line appends or includes these identification rates of these ranks in the ratesA variable.
 ratesA = np.array(ratesA) #This line converts the list of identification rates into a Numpy array.
