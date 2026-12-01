@@ -1,3 +1,31 @@
+#FIX1: Added run instructions (dependencies, dataset paths, execution), which the project PDF requires inside the .py file.
+"""
+EECS 700 - Developing a Lightweight Face Recognition System (binary templates + Hamming distance)
+
+Dependencies (Python 3.9 - 3.11):
+    pip install numpy pandas matplotlib pillow onnxruntime insightface
+    Windows only: install "Microsoft C++ Build Tools" (workload "Desktop development with C++") before installing insightface.
+    The pre-trained buffalo_l model (ArcFace-ResNet50, ~280 MB) downloads automatically to ~/.insightface/models on the first run.
+
+Dataset paths:
+    Extract GallerySet.rar and ProbeSet.rar. Images must be named like subject001_img1.jpg.
+    Either edit the two default paths (galleryset and probeset) near the bottom half of this file,
+    or pass both folders on the command line (see Execution).
+
+Execution:
+    python Project.py
+    python Project.py /path/to/GallerySet /path/to/ProbeSet
+
+Outputs (written to the folder you run the script from):
+    GallerySet_embedding.csv, ProbeSet_embedding.csv    raw 512-D ArcFace features (Q1)
+    GallerySet_binary.csv, ProbeSet_binary.csv          512-bit binary templates (Task 1 / Q2)
+    ScoreMatrixA.csv                                    3976 x 994 Hamming distance score matrix (Task 2)
+    Histogram.png                                       genuine vs impostor distributions (Task 3)
+    CumulativeMatchCharacteristicCurve.png              CMC curve (Task 5 / Q3)
+    ReceiverOperatingCharacteristicCurve.png, ErrorRateCurves.png    ROC curve and EER (Task 6 / Q4)
+    ScoreMatrixImg2..5.csv, Histogram2..5.png           994 x 994 per-condition matrices and plots (Q7)
+    d', rank-1, EER and the per-condition d' values are printed to the terminal.
+"""
 import numpy as np #This line uses and imports the modules of Numpy for performing and calculating mathematical operations.
 import pandas as pd #This line uses and imports the modules of Pandas for collecting and organizing required data.
 import matplotlib.pyplot as plt #This line uses and imports the modules of Matplotlib for creating and displaying graphs.
@@ -7,6 +35,10 @@ from PIL import Image #This line uses and imports the modules of PIL for opening
 from insightface.app import FaceAnalysis #This line uses and imports the modules of InsightFace for downloading and accessing the pre-trained Deep Learning model like ArcFace-ResNet50.
 import warnings #This line uses and imports the modules of Warnings for ignoring and suppressing the model's warnings during model execution.
 import time #This line uses and imports the modules of Time for finding and measuring the execution time and intervals of the code lines.
+import sys #FIX1: This line uses and imports the modules of Sys for reading the optional dataset paths from the command line.
+
+#FIX2: The original code only read ".jpg" files, so images saved with any other extension were silently skipped. This set lists every accepted image extension.
+imageextensions = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".pgm", ".ppm"} #This line stores the image extensions that are accepted from the Gallery Set and the Probe Set folders.
 
 """
 These 3 lines that are below this multi-line comment define the numerical_sort() function that numerically sorts the images/files of the Gallery Set and the Probe Set folders.
@@ -16,29 +48,41 @@ def numerical_sort(path):
     return number #This line returns the number.
 
 """
-These 21 lines that are below this multi-line comment define the extraction_embeddings() function that uses the images of the Gallery Set and the Probe Set folders and the pre-trained deep learning model like ArcFace-ResNet50 to perform preprocessing methods like color conversion and face cropping and create embedding vectors and checks if the images are extracted successfully.
+The lines that are below this multi-line comment define the extraction_embeddings() function that uses the images of the Gallery Set and the Probe Set folders and the pre-trained deep learning model like ArcFace-ResNet50 to perform preprocessing methods like color conversion and face cropping and create embedding vectors for every image.
 """
 def extraction_embeddings(image_list, mod):
     embeddings = [] #This line creates an empty list for the embedding vectors.
-    successfulimages = [] #This line creates an empty list for the image paths if the images' facial features are extracted successfully.
-    failedimages = [] #This line creates an empty list for the image paths if the images' facial features are not detected properly.
- 
-    #The for-loop with 14 lines extracts the images' features if the faces are detected. 
+    allimages = [] #FIX3: This line creates an empty list for the paths of ALL images, because every image now receives a template.
+    detectedimages = [] #This line creates an empty list for the image paths if the faces are detected by the detector (directly or after padding).
+    fallbackimages = [] #FIX3: This line creates an empty list for the image paths if no face is detected and the whole image is used instead.
+
+    #The for-loop extracts the features of every image.
     for i in image_list:
         imagepath = i["path"] #This line uses the image path.
-        img = Image.open(imagepath).convert("RGB") #This line open the image and converts it into RGB image. 
+        img = Image.open(imagepath).convert("RGB") #This line open the image and converts it into RGB image.
         img = np.array(img) #This line converts the image into a Numpy array.
         img = img[:, :, ::-1].copy() #This line reverses the image format and creates a copy of the image array for InsightFace format.
         faces = mod.get(img) #This line uses the pre-trained deep learning model to detect faces in images and identifies facial landmarks.
-	#This if-statement with 3 lines checks if the image has a face.
+        #FIX3: The original code skipped ("continue") every image without a detected face. That removed its template, so the score matrices
+        #      were no longer 3976 x 994 / 994 x 994, the per-condition function crashed, and the CMC genuine scores were misaligned.
+        #      Now, if no face is found, the image is padded with a black border and detection is tried again (helps tightly cropped and profile faces).
         if (len(faces) == 0):
-            failedimages.append(imagepath) #This line appends or includes the failed images' paths in the failedimages variable.
-            continue #This line continues by skipping this condition and checks the next image.
-        face = max(faces, key = lambda f: ((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))) #This line selects the largest detected face in the box area.
-        embedding = face.normed_embedding #This line extracts the normalized embedding vectors of the face.
+            pad = int(0.4 * max(img.shape[:2])) #This line calculates the border size as 40% of the longest image side.
+            paddedimg = np.pad(img, ((pad, pad), (pad, pad), (0, 0)), mode = "constant") #This line adds a black border around the image.
+            faces = mod.get(paddedimg) #This line runs the face detector again on the padded image.
+        #FIX3: If there is still no face, the whole image is resized to 112 x 112 (the ArcFace input size) and passed directly to the recognition model.
+        if (len(faces) == 0):
+            resized = np.array(Image.fromarray(img).resize((112, 112), Image.BILINEAR)) #This line resizes the whole image to 112 x 112 pixels.
+            embedding = mod.models["recognition"].get_feat(resized).flatten() #This line extracts the 512-D features of the whole image with the ArcFace recognition model.
+            embedding = embedding / np.linalg.norm(embedding) #This line L2-normalizes the features so they match the normed_embedding of detected faces.
+            fallbackimages.append(imagepath) #This line appends or includes the image path in the fallbackimages variable.
+        else:
+            face = max(faces, key = lambda f: ((f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))) #This line selects the largest detected face in the box area.
+            embedding = face.normed_embedding #This line extracts the normalized embedding vectors of the face.
+            detectedimages.append(imagepath) #This line appends or includes the detected images' paths in the detectedimages variable.
         embeddings.append(embedding) #This line appends or includes the embedding vectors in the embeddings variable.
-        successfulimages.append(imagepath) #This line appends or includes the successful images' paths in the successfulimages variable.
-    return (np.array(embeddings), successfulimages, failedimages) #This line returns the embedding vectors in Numpy arrays and 2 lists of image paths.
+        allimages.append(imagepath) #This line appends or includes every image path in the allimages variable.
+    return (np.array(embeddings), allimages, detectedimages, fallbackimages) #This line returns the embedding vectors in Numpy arrays and 3 lists of image paths.
 
 """
 These 11 lines that are below this multi-line comment define the extraction_ids() function that finds the subject and image IDs.
@@ -70,26 +114,28 @@ def binary_csv_results(embeddings, subjectids, imageids, name):
     binarydf.to_csv(f"{name}_binary.csv", index = False) #This line writes the binary DataFrame that is saved in the CSV file and removes the row labels.
 
 """
-These 32 lines that are below this multi-line comment define the probe_csv_results() function that uses the probe set's condition to find the score matrix, display the histogram, and calculate and return the decidability index value.
-""" 
+The lines that are below this multi-line comment define the probe_csv_results() function that uses the probe set's condition to find the score matrix, display the histogram, and calculate and return the decidability index value.
+"""
 def probe_csv_results(probeset, imageid):
-    scorematrixprobe = np.zeros((probeset.shape[0], probeset.shape[0])) #This line creates a 2D matrix of the given shape with zeros.
-    #The nested for-loop with 6 lines iterates to generate gallery and probe images' respective scores that are stored in the score matrix.
-    for i in range(probeset.shape[0]):
-        probebinary = probeset.iloc[i, 2:] #This line uses the binary values of the probe set's condition.
-        for j in range(probeset.shape[0]):
-            gal = gallerybinaryreaddf.iloc[j, 2:] #This line uses the binary values of the gallery set's condition.
-            hd = np.sum(gal.to_numpy() ^ probebinary.to_numpy()) #This line uses the Hamming Distance that has the XOR operator and finds the score.
-            scorematrixprobe[i, j] = hd #This line stores the score in the score matrix.
-        
-    probedf = pd.DataFrame(scorematrixprobe, index = [f"{sid}_{iid}" for sid, iid in zip(probeset["SubjectID"], probeset["ImageID"])], columns = [f"{sid}_{iid}" for sid, iid in zip(gallerysubjectids, galleryimageids)]) #This line creates a DataFrame to include the scores and row and column labels.
+    #FIX4: The original matrix was (number of probes x number of probes) and the inner loop stopped at the number of probes, so the probes were
+    #      only compared with ALL 994 gallery templates when nothing was missing. The columns now always cover every gallery template.
+    probebits = probeset.iloc[:, 2:].to_numpy() #This line uses the binary values of the probe set's condition as a Numpy array.
+    gallerybits = gallerybinaryreaddf.iloc[:, 2:].to_numpy() #This line uses the binary values of all gallery templates as a Numpy array.
+    scorematrixprobe = np.zeros((probebits.shape[0], gallerybits.shape[0])) #This line creates a 2D matrix (probes x ALL gallery templates) with zeros.
+    #FIX5: The original nested loop called .iloc for every single pair, which is very slow. Each probe is now XOR-ed with all gallery templates at once (same Hamming Distance values).
+    for i in range(probebits.shape[0]):
+        scorematrixprobe[i, :] = np.sum(gallerybits ^ probebits[i], axis = 1) #This line uses the Hamming Distance that has the XOR operator and finds the scores of probe i against every gallery template.
+
+    probedf = pd.DataFrame(scorematrixprobe, index = [f"{sid}_{iid}" for sid, iid in zip(probeset["SubjectID"], probeset["ImageID"])], columns = [f"{sid}_{iid}" for sid, iid in zip(gallerybinaryreaddf["SubjectID"], gallerybinaryreaddf["ImageID"])]) #This line creates a DataFrame to include the scores and row and column labels.
     print(f"Original size of the Score Matrix Img{imageid}:", probedf.shape) #This line prints the original size of the score matrix.
     print(f"Total number of scores of the Score Matrix Img{imageid}:", probedf.size) #This line prints the total number of scores of the score matrix.
     probedf.to_csv(f"ScoreMatrixImg{imageid}.csv", index = True) #This line writes this score matrix that is saved in the CSV file and adds the row labels.
-    
-    genuinescores = np.diag(scorematrixprobe) #This line finds the genuine scores or the diagonal values of the score matrix.
-    nondiagonal = ~np.eye(scorematrixprobe.shape[0], dtype = bool) #This line extracts the non-diagonal values of the score matrix and ignores the diagonal.
-    impostorscores = scorematrixprobe[nondiagonal] #This line finds the imposter scores by returning an array of impostor scores of the score matrix.
+
+    #FIX4: The original code assumed the genuine scores are on the diagonal, which is only true when row i and column i are the same subject.
+    #      Genuine and impostor scores are now separated by matching the subject IDs, the same way as for Score Matrix A.
+    genuinemask = probeset["SubjectID"].to_numpy()[:, None] == gallerybinaryreaddf["SubjectID"].to_numpy()[None, :] #This line marks every cell where the probe and the gallery template have the same subject ID.
+    genuinescores = scorematrixprobe[genuinemask] #This line finds the genuine scores (same subject) of the score matrix.
+    impostorscores = scorematrixprobe[~genuinemask] #This line finds the imposter scores (different subjects) of the score matrix.
     decidabilityindex = ((np.sqrt(2) * np.abs(np.mean(genuinescores) - np.mean(impostorscores)))/(np.sqrt((np.std(genuinescores) ** 2) + (np.std(impostorscores) ** 2)))) #This line uses the decidability index value formula to calculate the decidability index value.
     print(f"The d' value of the Score Matrix Img{imageid} =", decidabilityindex, "\n") #This line prints the decidability index value and a new line.
     
@@ -105,16 +151,45 @@ def probe_csv_results(probeset, imageid):
     plt.show() #This line displays this figure.
     return decidabilityindex #This line returns the decidability index value.
 
-galleryset = Path("/home/c743h357/EECS700/Project/GallerySet") #Use a different path or the location of the Gallery Set in your device.
-probeset = Path("/home/c743h357/EECS700/Project/ProbeSet") #Use a different path or the location of the Probe Set in your device.
+# galleryset = Path("/home/c743h357/EECS700/Project/GallerySet") #Use a different path or the location of the Gallery Set in your device.
+# probeset = Path("/home/c743h357/EECS700/Project/ProbeSet") #Use a different path or the location of the Probe Set in your device.
 
-galleryfiles = sorted(galleryset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Gallery Set's images/files and numerically sorts them by the numerical_sort() function.
-galleryimages = [{"path": g, "data": g.read_bytes()} for g in galleryfiles if g.is_file() and g.suffix.lower() == ".jpg"] #This line finds the paths and data of the images of Gallery Set.
-print("Total number of images of Gallery Set =", len(galleryimages)) #This line prints the total number of images of Gallery Set.
+#FIX9: The Gallery Set and the Probe Set are each split across 2 folders, so both folders are searched and their images are combined.
+galleryset = (
+    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\GallerySet"),
+    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\__GallerySet"),
+) #Use different paths or the locations of the Gallery Set folders in your device.
+probeset = (
+    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\ProbeSet"),
+    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\__ProbeSet"),
+) #Use different paths or the locations of the Probe Set folders in your device.
+#FIX1: The two dataset folders can now also be given on the command line: python Project.py <GallerySet folder> <ProbeSet folder>
+if len(sys.argv) == 3:
+    galleryset = (Path(sys.argv[1]),) #This line uses the Gallery Set folder given on the command line.
+    probeset = (Path(sys.argv[2]),) #This line uses the Probe Set folder given on the command line.
 
-probefiles = sorted(probeset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Probe Set's images/files and numerically sorts them by the numerical_sort() function.
-probeimages = [{"path": p, "data": p.read_bytes()} for p in probefiles if p.is_file() and p.suffix.lower() == ".jpg"] #This line finds the paths and data of the images of Probe Set.
-print("Total number of images of Probe Set =", len(probeimages)) #This line prints the total number of images of Probe Set.
+"""
+The lines below this multi-line comment define the collect_images() function that recursively retrieves the images of one or more folders, combines them, removes duplicate image names, and numerically sorts them by file name.
+"""
+def collect_images(folders):
+    images = {} #This line creates an empty dictionary that stores one image path per image name.
+    #The for-loop searches every folder of this set.
+    for folder in folders:
+        #This if-statement checks if the folder exists, and skips it with a warning if it does not.
+        if not folder.exists():
+            print("Warning: this folder was not found and is skipped:", folder) #This line prints the missing folder.
+            continue #This line continues with the next folder.
+        #FIX2: Accepts every extension in imageextensions instead of only ".jpg".
+        for f in folder.rglob("*"):
+            if f.is_file() and f.suffix.lower() in imageextensions:
+                images.setdefault(f.stem.lower(), f) #This line keeps the first copy if the same image name exists in both folders.
+    return [{"path": f, "data": f.read_bytes()} for f in sorted(images.values(), key = lambda f: numerical_sort(f.name))] #This line returns the paths and data of the images, numerically sorted by file name so the subjects of both folders stay in order.
+
+galleryimages = collect_images(galleryset) #FIX9: This line finds the paths and data of the images of both Gallery Set folders.
+print("Total number of images of Gallery Set =", len(galleryimages)) #This line prints the total number of images of Gallery Set (should be 994).
+
+probeimages = collect_images(probeset) #FIX9: This line finds the paths and data of the images of both Probe Set folders.
+print("Total number of images of Probe Set =", len(probeimages)) #This line prints the total number of images of Probe Set (should be 3976).
 
 galleryimagedata = [np.array(Image.open(image["path"])) for image in galleryimages] #This line opens the images of Gallery Set, converts these images into Numpy arrays, and stores their data.
 probeimagedata = [np.array(Image.open(image["path"])) for image in probeimages] #This line opens the images of Probe Set, converts these images into Numpy arrays, and stores their data.
@@ -128,20 +203,21 @@ print("Pre-trained model ArcFace-ResNet50 is loaded successfully.") #This line p
 warnings.filterwarnings("ignore", category = FutureWarning, module = "insightface.utils.face_align") #This line ignores and suppresses the warnings of the model.
 
 starttime = time.time() #This line records the start time of the embedding of the images of Gallery and Probe Sets. 
-galleryembeddings, gallerysuccess, galleryfailure = (extraction_embeddings(galleryimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Gallery Set.
-probeembeddings, probesuccess, probefailure = (extraction_embeddings(probeimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Probe Set.
+#FIX3: extraction_embeddings() now returns ALL image paths plus the detected and fallback lists, so every image keeps its template.
+galleryembeddings, galleryall, gallerydetected, galleryfallback = (extraction_embeddings(galleryimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Gallery Set.
+probeembeddings, probeall, probedetected, probefallback = (extraction_embeddings(probeimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Probe Set.
 endtime = time.time() #This line records the end time of the embedding of the images of Gallery and Probe Sets.
 
 print("Gallery Set's Images' embeddings' size:", galleryembeddings.shape) #This line prints the embeddings' size of the images of Gallery Set.
-print("Gallery Set's Images' extraction success paths' count and percentage =", len(gallerysuccess), "or " + str((len(gallerysuccess)/(len(gallerysuccess) + len(galleryfailure))) * 100) + "%") #This line prints the extraction success paths' count and percentage of the images of Gallery Set.
-print("Gallery Set's Images' extraction failure paths' count and percentage =", len(galleryfailure), "or " + str((len(galleryfailure)/(len(gallerysuccess) + len(galleryfailure))) * 100) + "%") #This line prints the extraction failure paths' count and percentage of the images of Gallery Set.
+print("Gallery Set's Images' detected faces' count and percentage =", len(gallerydetected), "or " + str((len(gallerydetected)/len(galleryall)) * 100) + "%") #This line prints the count and percentage of the Gallery Set's images whose faces were detected.
+print("Gallery Set's Images' whole-image fallback count and percentage =", len(galleryfallback), "or " + str((len(galleryfallback)/len(galleryall)) * 100) + "%") #FIX3: This line prints the count and percentage of the Gallery Set's images that used the whole-image fallback (no image is dropped).
 print("Probe Set's Images' embeddings' size:", probeembeddings.shape) #This line prints the embeddings' size of the images of Probe Set.
-print("Probe Set's Images' extraction success paths' count and percentage =", len(probesuccess), "or " + str((len(probesuccess)/(len(probesuccess) + len(probefailure))) * 100) + "%") #This line prints the extraction success paths' count and percentage of the images of Probe Set.
-print("Probe Set's Images' extraction failure paths' count and percentage =", len(probefailure), "or " + str((len(probefailure)/(len(probesuccess) + len(probefailure))) * 100) + "%") #This line prints the extraction failure paths' count and percentage of the images of Probe Set.
+print("Probe Set's Images' detected faces' count and percentage =", len(probedetected), "or " + str((len(probedetected)/len(probeall)) * 100) + "%") #This line prints the count and percentage of the Probe Set's images whose faces were detected.
+print("Probe Set's Images' whole-image fallback count and percentage =", len(probefallback), "or " + str((len(probefallback)/len(probeall)) * 100) + "%") #FIX3: This line prints the count and percentage of the Probe Set's images that used the whole-image fallback (no image is dropped).
 print("Total Image Embedding runtime =", (endtime - starttime), "sec or", ((endtime - starttime)/60), "min\n") #This line prints the total execution time of the Image embedding vectors and a new line.
 
-gallerysubjectids, galleryimageids = extraction_ids(gallerysuccess) #This line uses the extraction_ids() function to extract the subject and image IDs of the images of Gallery Set.
-probesubjectids, probeimageids = extraction_ids(probesuccess) #This line uses the extraction_ids() function to extract the subject and image IDs of the images of Probe Set.
+gallerysubjectids, galleryimageids = extraction_ids(galleryall) #FIX3: This line uses the extraction_ids() function to extract the subject and image IDs of ALL images of Gallery Set.
+probesubjectids, probeimageids = extraction_ids(probeall) #FIX3: This line uses the extraction_ids() function to extract the subject and image IDs of ALL images of Probe Set.
 
 binary_csv_results(galleryembeddings, gallerysubjectids, galleryimageids, "GallerySet") #This line uses the binary_csv_results() function to create the binary templates of Gallery Set.
 binary_csv_results(probeembeddings, probesubjectids, probeimageids, "ProbeSet") #This line uses the binary_csv_results() function to create the binary templates of Probe Set.
@@ -159,38 +235,27 @@ print("Probe Set's Binary Embeddings' template size:", probebinaryreaddf.shape) 
 scorematrixA = np.zeros((probebinaryreaddf.shape[0], gallerybinaryreaddf.shape[0])) #This line creates the score matrix A or a 2D matrix of the given shape with zeros.
 
 starttime2 = time.time() #This line records the start time of the calculation of the score matrix.
-#The nested for-loop with 6 lines iterates to generate gallery and probe images' respective scores that are stored in the score matrix.
-for i in range(probebinaryreaddf.shape[0]):
-    pro = probebinaryreaddf.iloc[i, 2:] #This line uses the binary values of the probe set.
-    for j in range(gallerybinaryreaddf.shape[0]):
-        gal = gallerybinaryreaddf.iloc[j, 2:] #This line uses the binary values of the gallery set.
-        hd = np.sum(gal.to_numpy() ^ pro.to_numpy()) #This line uses the Hamming Distance that has the XOR operator and finds the score.
-        scorematrixA[i, j] = hd #This line stores the score in the score matrix.
+#FIX5: The original nested loop called .iloc about 3.95 million times, which is very slow. Each probe is now XOR-ed with all gallery templates at once (same Hamming Distance values).
+probebitsA = probebinaryreaddf.iloc[:, 2:].to_numpy() #This line uses the binary values of the probe set as a Numpy array.
+gallerybitsA = gallerybinaryreaddf.iloc[:, 2:].to_numpy() #This line uses the binary values of the gallery set as a Numpy array.
+for i in range(probebitsA.shape[0]):
+    scorematrixA[i, :] = np.sum(gallerybitsA ^ probebitsA[i], axis = 1) #This line uses the Hamming Distance that has the XOR operator and stores the scores of probe i against every gallery template.
 
 Adf = pd.DataFrame(scorematrixA, index = [f"{sid}_{iid}" for sid, iid in zip(probesubjectids, probeimageids)], columns = [f"{sid}_{iid}" for sid, iid in zip(gallerysubjectids, galleryimageids)]) #This line creates a DataFrame to include the score matrix and row and column labels.
 print("Original size of the Score Matrix A:", Adf.shape) #This line prints the original size of the score matrix A.
 print("Total number of scores of the Score Matrix A:", Adf.size) #This line prints the total number of scores of the score matrix A.
 Adf.to_csv("ScoreMatrixA.csv", index = True) #This line writes this score matrix that is saved in the ScoreMatrixA.csv file and adds the row labels.
-endtime2 = time.time() #This line records the start time of the calculation of the score matrix.
+endtime2 = time.time() #FIX8: Comment corrected (it said "start time"). This line records the end time of the calculation of the score matrix.
 print("Total Hamming Distance runtime =", (endtime2 - starttime2), "sec or", ((endtime2 - starttime2)/60), "min\n") #This line prints the total execution time of the Score Matrix A and a new line.
 
-genuinescoresA = [] #This line creates an empty list for the genuine scores of the score matrix A.
-impostorscoresA = [] #This line creates an empty list for the impostor scores of the score matrix A.
-
 starttime3 = time.time() #This line records the start time of the calculation of the genuine and impostor scores of the score matrix A.
-#The nested for-loop with 9 lines enumerates or iterates to store these genuine and impostor scores.
-for i, probe_image in enumerate(Adf.index):
-    probe_subject = probe_image.split("_")[0] #This line splits the strings/names of the probe images at the underscore and finds the subject IDs of the probe images.
-    for j, gallery_image in enumerate(Adf.columns):
-        gallery_subject = gallery_image.split("_")[0] #This line splits the strings/names of the gallery images at the underscore and finds the subject IDs of the gallery images.
-        #This if-statement with 4 lines checks if the probe images and the gallery images have the same subject IDs.
-        if probe_subject == gallery_subject:
-            genuinescoresA.append(Adf.iloc[i, j]) #This line appends or includes the genuine scores in the genuinescoresA variable.
-        else:
-            impostorscoresA.append(Adf.iloc[i, j]) #This line appends or includes the impostor scores in the impostorscoresA variable.
-
-genuinescoresA = np.array(genuinescoresA) #This line converts the list of genuine scores into a Numpy array.
-impostorscoresA = np.array(impostorscoresA) #This line converts the list of impostor scores into a Numpy array.
+#FIX6: The original nested loop called .iloc for all 3.95 million cells, which is very slow. The same subject-ID comparison is now done with one True/False mask.
+#      The genuine and impostor scores (and their order) are exactly the same as before. The mask is also reused by the corrected CMC curve (FIX7).
+probesubjectarray = np.array([probe_image.split("_")[0] for probe_image in Adf.index]) #This line splits the strings/names of the probe images at the underscore and finds the subject IDs of the probe images.
+gallerysubjectarray = np.array([gallery_image.split("_")[0] for gallery_image in Adf.columns]) #This line splits the strings/names of the gallery images at the underscore and finds the subject IDs of the gallery images.
+genuinemaskA = probesubjectarray[:, None] == gallerysubjectarray[None, :] #This line marks every cell where the probe image and the gallery image have the same subject ID.
+genuinescoresA = scorematrixA[genuinemaskA] #This line finds the genuine scores (same subject IDs) of the score matrix A.
+impostorscoresA = scorematrixA[~genuinemaskA] #This line finds the impostor scores (different subject IDs) of the score matrix A.
 print("Number of genuine scores of the Score Matrix A =", len(genuinescoresA)) #This line prints the number of genuine scores of the score matrix A.
 print("Number of impostor scores of the Score Matrix A =", len(impostorscoresA)) #This line prints the number of impostor scores of the score matrix A.
 
@@ -216,13 +281,18 @@ print("Total System Performance runtime =", (endtime3 - starttime3), "sec or", (
 
 starttime4 = time.time() #This line records the start time of the CMC curve of the score matrix A.
 matrixA = np.array(Adf) #This line converts this score matrix into a Numpy array.
-rankedvaluesA = np.take_along_axis(matrixA, np.argsort(matrixA, axis = 1), axis = 1) #This line finds and sorts the column indices of rows by these scores in an ascending order.
+#FIX7: The original CMC checked whether the genuine score VALUE (genuinescoresA[i]) appeared among the t smallest scores. That has two problems:
+#      (a) an impostor with the same Hamming Distance as the genuine match counted as a hit, so ties were counted in the probe's favor;
+#      (b) genuinescoresA[i] is only probe i's genuine score if every probe has exactly one gallery match in order, otherwise it is misaligned.
+#      Now each probe's genuine score is looked up by subject ID, and its rank = 1 + (number of impostors with a strictly smaller distance)
+#      + (number of impostors with the SAME distance), i.e. ties are counted against the probe (the conservative choice).
+genuineperprobeA = np.where(genuinemaskA, matrixA, np.inf).min(axis = 1) #This line finds each probe's genuine score in the column(s) with the same subject ID.
+ranksperprobeA = np.sum(matrixA < genuineperprobeA[:, None], axis = 1) + np.sum(matrixA == genuineperprobeA[:, None], axis = 1) #This line finds the rank of each probe's correct gallery match (ties counted against the probe).
 ratesA = [] #This line creates an empty list for the identification rates.
 
-#The for-loop with 4 lines uses these scores to use the ranks and calculate their corresponding Rank-t Identification Rates of the right matches for the probes.
+#The for-loop with 3 lines uses these ranks to calculate their corresponding Rank-t Identification Rates of the right matches for the probes.
 for t in range(1, matrixA.shape[1] + 1):
-    correctmatch = [genuinescoresA[i] in rankedvaluesA[i, :t] for i in range(matrixA.shape[0])] #This line determines the total number of right matches in t identities.
-    identificationrate = np.mean(correctmatch) * 100 #This line calculates the Rank-t Identification Rates of the ranks by the proportions of these right matches and the percentages of these proportions.
+    identificationrate = np.mean(ranksperprobeA <= t) * 100 #This line calculates the Rank-t Identification Rate as the percentage of probes whose correct match is within the top t gallery templates.
     ratesA.append(identificationrate) #This line appends or includes these identification rates of these ranks in the ratesA variable.
 ratesA = np.array(ratesA) #This line converts the list of identification rates into a Numpy array.
 ranksA = np.arange(1, matrixA.shape[1] + 1) #This line creates the Numpy array that contains the ranks.

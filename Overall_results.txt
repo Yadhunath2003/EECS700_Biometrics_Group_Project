@@ -1,0 +1,61 @@
+Downloading C:\Users\yadhu/.insightface\models\buffalo_l.zip from https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip...
+100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 281857/281857 [00:12<00:00, 22138.27KB/s]
+Pre-trained model ArcFace-ResNet50 is loaded successfully.
+Gallery Set's Images' embeddings' size: (564, 512)
+Gallery Set's Images' detected faces' count and percentage = 564 or 100.0%
+Gallery Set's Images' whole-image fallback count and percentage = 0 or 0.0%
+Probe Set's Images' embeddings' size: (781, 512)
+Probe Set's Images' detected faces' count and percentage = 781 or 100.0%
+Probe Set's Images' whole-image fallback count and percentage = 0 or 0.0%
+Total Image Embedding runtime = 698.322687625885 sec or 11.638711460431416 min
+
+Gallery Set's Embeddings' template size: (564, 514)
+Probe Set's Embeddings' template size: (781, 514)
+Gallery Set's Binary Embeddings' template size: (564, 514)
+Probe Set's Binary Embeddings' template size: (781, 514)
+Original size of the Score Matrix A: (781, 564)
+Total number of scores of the Score Matrix A: 440484
+Total Hamming Distance runtime = 1.178720235824585 sec or 0.019645337263743082 min
+
+Number of genuine scores of the Score Matrix A = 781
+Number of impostor scores of the Score Matrix A = 439703
+Mean of genuine scores of the Score Matrix A = 68.1293213828425
+Mean of impostor scores of the Score Matrix A = 254.64950659877235
+Standard deviation of genuine scores of the Score Matrix A = 35.87347838440082
+Standard deviation of impostor scores of the Score Matrix A = 13.148549528007027
+The d' value of the Score Matrix A = 6.903916399831519
+Total System Performance runtime = 265.96263551712036 sec or 4.432710591952006 min
+
+Lowest rank of the Score Matrix A: Rank-1. Its Identification Rate = 100.0%
+Highest rank of the Score Matrix A: Rank-564. Its Identification Rate = 100.0%
+Lowest rank with the maximum identification rate: Rank-1. Its Identification Rate = 100.0%
+Total CMC Curve runtime = 14.82398271560669 sec or 0.24706637859344482 min
+
+False Accept Rate (FAR) of the Score Matrix A = 0.0
+False Reject Rate (FRR) of the Score Matrix A = 0.0
+Equal Error Rate (EER) of the Score Matrix A = 0.0
+Threshold = 169.0
+Total ROC Curve runtime = 6.701170206069946 sec or 0.11168617010116577 min
+
+Probe Set's noisy images' template size: (192, 514)
+Original size of the Score Matrix Img2: (192, 564)
+Total number of scores of the Score Matrix Img2: 108288
+The d' value of the Score Matrix Img2 = 10.4509093817235 
+
+Probe Set's profile images' template size: (199, 514)
+Original size of the Score Matrix Img3: (199, 564)
+Total number of scores of the Score Matrix Img3: 112236
+The d' value of the Score Matrix Img3 = 9.50114963937258 
+
+Probe Set's blurry images' template size: (191, 514)
+Original size of the Score Matrix Img4: (191, 564)
+Total number of scores of the Score Matrix Img4: 107724
+The d' value of the Score Matrix Img4 = 14.779756601854526 
+
+Probe Set's occluded images' template size: (199, 514)
+Original size of the Score Matrix Img5: (199, 564)
+Total number of scores of the Score Matrix Img5: 112236
+The d' value of the Score Matrix Img5 = 13.929219969266416 
+
+Lowest d' value: 9.50114963937258
+Total Probe Condition runtime = 21.189210176467896 sec or 0.35315350294113157 min
