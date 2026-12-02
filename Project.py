@@ -227,10 +227,6 @@ for t in range(1, matrixA.shape[1] + 1):
 ratesA = np.array(ratesA) #This line converts the list of identification rates into a Numpy array.
 ranksA = np.arange(1, matrixA.shape[1] + 1) #This line creates the Numpy array that contains the ranks.
 
-missed_rank1 = [(Adf.index[i], Adf.columns[rankedvaluesA[i, 0]], float(matrixA[i, rankedvaluesA[i, 0]])) for i in range(matrixA.shape[0]) if probesubjectids[i] != gallerysubjectids[rankedvaluesA[i, 0]]] #This line checks the incorrect probe images at Rank-1.
-print("Missed Rank-1 probe images:", missed_rank1) #This line prints the missed probe images.
-print("Number of missed Rank-1 probe images:", len(missed_rank1))  #This line prints the missed probe images' count.
-
 maxrate = np.max(ratesA) #This line finds the maximum identification rate.
 maxrank = np.where(ratesA == maxrate)[0][0] + 1 #This line finds the maximum identification rate's lowest rank.
 
@@ -266,9 +262,9 @@ FARA = np.array(FARA) #This line converts the list of False Accept Rates into a 
 FRRA = np.array(FRRA) #This line converts the list of False Reject Rates into a Numpy array.
 EERindex = np.argmin(np.abs(FARA - FRRA)) #This line finds the absolute differences of False Reject Rates and False Accept Rates and the index of the lowest difference.
 EER = np.mean([FARA[EERindex], FRRA[EERindex]]) #This line finds the average of the minimum index's False Reject Rate and False Accept Rate of the score matrix A.
-print("False Accept Rate (FAR) of the Score Matrix A =", round(FARA[EERindex], 2)) #This line prints the minimum index's False Accept Rate of the score matrix A.
-print("False Reject Rate (FRR) of the Score Matrix A =", round(FRRA[EERindex], 2)) #This line prints the minimum index's False Reject Rate of the score matrix A.
-print("Equal Error Rate (EER) of the Score Matrix A =", round(EER, 2)) #This line prints the Equal Error Rate of the score matrix A.
+print("False Accept Rate (FAR) of the Score Matrix A =", FARA[EERindex]) #This line prints the minimum index's False Accept Rate of the score matrix A.
+print("False Reject Rate (FRR) of the Score Matrix A =", FRRA[EERindex]) #This line prints the minimum index's False Reject Rate of the score matrix A.
+print("Equal Error Rate (EER) of the Score Matrix A =", EER) #This line prints the Equal Error Rate of the score matrix A.
 print("Threshold =", thresholdsA[EERindex]) #This line prints the threshold of the Equal Error Rate of the score matrix A.
 
 plt.figure(figsize = (8,5)) #This line increases the width and the height of the figure/image.
@@ -277,7 +273,7 @@ plt.xlabel("False Accept Rate (FAR)") #This line provides the label of x-axis.
 plt.ylabel("False Reject Rate (FRR)") #This line provides the label of y-axis.
 plt.title("Receiver Operating Characteristic (ROC) curve of the Score Matrix A") #This line provides the title of this figure for the Receiver Operating Characteristic (ROC) curve of the score matrix A.
 plt.scatter(FARA[EERindex], FRRA[EERindex], color = "black", label = "EER (FAR = FRR)", s = 15, zorder = 10) #This line adds a black scatter point at the Equal Error Rate of the ROC curve of the score matrix A.
-plt.annotate(f"({round(FARA[EERindex], 2)}, {round(FRRA[EERindex], 2)})", xy = (FARA[EERindex], FRRA[EERindex]), xytext = (5, 5), textcoords = "offset points", fontsize = 8, color = "black", horizontalalignment = "left", verticalalignment = "center") #This line displays the coordinates of the black scatter point of the Equal Error Rate of the ROC curve of the score matrix A.
+plt.annotate(f"({FARA[EERindex]}, {FRRA[EERindex]})", xy = (FARA[EERindex], FRRA[EERindex]), xytext = (5, 5), textcoords = "offset points", fontsize = 8, color = "black", horizontalalignment = "left", verticalalignment = "center") #This line displays the coordinates of the black scatter point of the Equal Error Rate of the ROC curve of the score matrix A.
 plt.legend() #This line includes a legend that identifies the ROC curve and the Equal Error Rate of the score matrix A.
 plt.grid() #This line adds visible grid lines to this figure.
 plt.savefig("ReceiverOperatingCharacteristicCurve.png") #This line saves this figure as ReceiverOperatingCharacteristicCurve.png file.
@@ -291,7 +287,7 @@ plt.ylabel("Error Rate") #This line provides the label of y-axis.
 plt.title("Error Rate curves of the Score Matrix A") #This line provides the title of this figure for the Error Rate curves of the score matrix A.
 plt.axvline(x = thresholdsA[EERindex], linestyle = "--", color = "black", label = "Threshold") #This line adds a black vertical line to locate the corresponding threshold of the Equal Error Rate.
 plt.scatter(thresholdsA[EERindex], EER, color = "green", label = "EER (FAR = FRR)", zorder = 10) #This line adds a green scatter point at the intersection of the Error Rate curves of the score matrix A.
-plt.annotate(f"({round(thresholdsA[EERindex], 5)}, {round(EER, 5)})", xy = (thresholdsA[EERindex], EER), xytext = (5, 5), textcoords = "offset points", fontsize = 8, color = "black") #This line displays the rounded coordinates of the green scatter point of the Equal Error Rate of the Error Rate curves of the score matrix A.
+plt.annotate(f"({thresholdsA[EERindex]}, {EER})", xy = (thresholdsA[EERindex], EER), xytext = (5, 5), textcoords = "offset points", fontsize = 8, color = "black") #This line displays the rounded coordinates of the green scatter point of the Equal Error Rate of the Error Rate curves of the score matrix A.
 plt.legend(loc = "upper left") #This line includes a legend that identifies the Error Rate curves, the threshold, and the green scatter point of the score matrix A.
 plt.grid() #This line adds visible grid lines to this figure.
 plt.savefig("ErrorRateCurves.png") #This line saves this figure/image as ErrorRateCurves.png file.
