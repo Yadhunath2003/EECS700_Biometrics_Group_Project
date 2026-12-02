@@ -1,0 +1,23 @@
+Model: InsightFace buffalo_l ArcFace (ResNet-50, WebFace600K)
+Feature dim: 512   Template bits: 512
+Detection: {'detected': 4938, 'padded@0.3': 32}
+
+ALL PROBES (3976 x 994)
+  Genuine  mean/std: 0.1396 / 0.0663
+  Impostor mean/std: 0.5004 / 0.0256
+  d'               : 7.1824
+  Rank-1           : 100.00%
+  Max rate 100.00% first reached at rank 1
+  EER              : 0.000%  (threshold 0.3340)
+
+Q7 PER CONDITION (994 x 994 each)
+  condition   d_prime   rank1%     EER%
+  noisy        9.9616   100.00    0.000
+  profile      7.5448   100.00    0.000
+  blurred     16.8064   100.00    0.000
+  occluded    12.8549   100.00    0.000
+  Weakest: profile
+
+BONUS (profile)
+  revised d' = 9.1271
+  delta d'   = +1.5823  (needs > 1.5)
