@@ -50,14 +50,18 @@ def numerical_sort(path):
 """
 The lines that are below this multi-line comment define the extraction_embeddings() function that uses the images of the Gallery Set and the Probe Set folders and the pre-trained deep learning model like ArcFace-ResNet50 to perform preprocessing methods like color conversion and face cropping and create embedding vectors for every image.
 """
-def extraction_embeddings(image_list, mod):
+def extraction_embeddings(image_list, mod, setname = "images"):
     embeddings = [] #This line creates an empty list for the embedding vectors.
     allimages = [] #FIX3: This line creates an empty list for the paths of ALL images, because every image now receives a template.
     detectedimages = [] #This line creates an empty list for the image paths if the faces are detected by the detector (directly or after padding).
     fallbackimages = [] #FIX3: This line creates an empty list for the image paths if no face is detected and the whole image is used instead.
+    #FIX11: Progress messages, so it is visible that the model is running and roughly how long is left.
+    total = len(image_list) #This line stores the number of images of this set.
+    loopstart = time.time() #This line records the start time of this set's feature extraction.
+    print(f"Extracting features of {total} {setname} ...", flush = True) #This line prints a message when the feature extraction of this set starts.
 
     #The for-loop extracts the features of every image.
-    for i in image_list:
+    for count, i in enumerate(image_list, start = 1):
         imagepath = i["path"] #This line uses the image path.
         img = Image.open(imagepath).convert("RGB") #This line open the image and converts it into RGB image.
         img = np.array(img) #This line converts the image into a Numpy array.
@@ -82,6 +86,11 @@ def extraction_embeddings(image_list, mod):
             detectedimages.append(imagepath) #This line appends or includes the detected images' paths in the detectedimages variable.
         embeddings.append(embedding) #This line appends or includes the embedding vectors in the embeddings variable.
         allimages.append(imagepath) #This line appends or includes every image path in the allimages variable.
+        #FIX11: Every 50 images (and at the last image), print the progress, the speed, and the estimated time left.
+        if (count % 50 == 0) or (count == total):
+            elapsed = time.time() - loopstart #This line calculates the time spent on this set so far.
+            remaining = (elapsed / count) * (total - count) #This line estimates the time left from the average time per image.
+            print(f"  {setname}: {count}/{total} ({count / total * 100:.1f}%) | {elapsed / count:.2f} sec/image | about {remaining / 60:.1f} min left | fallback so far: {len(fallbackimages)}", flush = True) #This line prints the progress of the feature extraction.
     return (np.array(embeddings), allimages, detectedimages, fallbackimages) #This line returns the embedding vectors in Numpy arrays and 3 lists of image paths.
 
 """
@@ -151,45 +160,30 @@ def probe_csv_results(probeset, imageid):
     plt.show() #This line displays this figure.
     return decidabilityindex #This line returns the decidability index value.
 
-# galleryset = Path("/home/c743h357/EECS700/Project/GallerySet") #Use a different path or the location of the Gallery Set in your device.
-# probeset = Path("/home/c743h357/EECS700/Project/ProbeSet") #Use a different path or the location of the Probe Set in your device.
-
-#FIX9: The Gallery Set and the Probe Set are each split across 2 folders, so both folders are searched and their images are combined.
-galleryset = (
-    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\GallerySet"),
-    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\__GallerySet"),
-) #Use different paths or the locations of the Gallery Set folders in your device.
-probeset = (
-    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\ProbeSet"),
-    Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\__ProbeSet"),
-) #Use different paths or the locations of the Probe Set folders in your device.
+galleryset = Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\GallerySet") #Use a different path or the location of the Gallery Set in your device.
+probeset = Path(r"C:\Users\yadhu\Desktop\Biometrics_Project\EECS700_Biometrics_Group_Project\ProbeSet") #Use a different path or the location of the Probe Set in your device.
 #FIX1: The two dataset folders can now also be given on the command line: python Project.py <GallerySet folder> <ProbeSet folder>
 if len(sys.argv) == 3:
-    galleryset = (Path(sys.argv[1]),) #This line uses the Gallery Set folder given on the command line.
-    probeset = (Path(sys.argv[2]),) #This line uses the Probe Set folder given on the command line.
+    galleryset = Path(sys.argv[1]) #This line uses the Gallery Set folder given on the command line.
+    probeset = Path(sys.argv[2]) #This line uses the Probe Set folder given on the command line.
 
-"""
-The lines below this multi-line comment define the collect_images() function that recursively retrieves the images of one or more folders, combines them, removes duplicate image names, and numerically sorts them by file name.
-"""
-def collect_images(folders):
-    images = {} #This line creates an empty dictionary that stores one image path per image name.
-    #The for-loop searches every folder of this set.
-    for folder in folders:
-        #This if-statement checks if the folder exists, and skips it with a warning if it does not.
-        if not folder.exists():
-            print("Warning: this folder was not found and is skipped:", folder) #This line prints the missing folder.
-            continue #This line continues with the next folder.
-        #FIX2: Accepts every extension in imageextensions instead of only ".jpg".
-        for f in folder.rglob("*"):
-            if f.is_file() and f.suffix.lower() in imageextensions:
-                images.setdefault(f.stem.lower(), f) #This line keeps the first copy if the same image name exists in both folders.
-    return [{"path": f, "data": f.read_bytes()} for f in sorted(images.values(), key = lambda f: numerical_sort(f.name))] #This line returns the paths and data of the images, numerically sorted by file name so the subjects of both folders stay in order.
-
-galleryimages = collect_images(galleryset) #FIX9: This line finds the paths and data of the images of both Gallery Set folders.
+galleryfiles = sorted(galleryset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Gallery Set's images/files and numerically sorts them by the numerical_sort() function.
+#FIX2: Accepts every extension in imageextensions instead of only ".jpg".
+galleryimages = [{"path": g, "data": g.read_bytes()} for g in galleryfiles if g.is_file() and g.suffix.lower() in imageextensions] #This line finds the paths and data of the images of Gallery Set.
 print("Total number of images of Gallery Set =", len(galleryimages)) #This line prints the total number of images of Gallery Set (should be 994).
 
-probeimages = collect_images(probeset) #FIX9: This line finds the paths and data of the images of both Probe Set folders.
+probefiles = sorted(probeset.rglob("*"), key = numerical_sort) #This line recursively retrieves the Probe Set's images/files and numerically sorts them by the numerical_sort() function.
+#FIX2: Accepts every extension in imageextensions instead of only ".jpg".
+probeimages = [{"path": p, "data": p.read_bytes()} for p in probefiles if p.is_file() and p.suffix.lower() in imageextensions] #This line finds the paths and data of the images of Probe Set.
 print("Total number of images of Probe Set =", len(probeimages)) #This line prints the total number of images of Probe Set (should be 3976).
+
+#FIX10: Validate dataset completeness before feature extraction, so the script stops early instead of building matrices of the wrong size.
+if len(galleryimages) != 994 or len(probeimages) != 3976:
+    raise ValueError(
+        f"Incomplete dataset: "
+        f"Gallery={len(galleryimages)}/994, "
+        f"Probe={len(probeimages)}/3976"
+    ) #This line stops the program and prints how many images were found compared with how many are expected.
 
 galleryimagedata = [np.array(Image.open(image["path"])) for image in galleryimages] #This line opens the images of Gallery Set, converts these images into Numpy arrays, and stores their data.
 probeimagedata = [np.array(Image.open(image["path"])) for image in probeimages] #This line opens the images of Probe Set, converts these images into Numpy arrays, and stores their data.
@@ -197,15 +191,17 @@ probeimagedata = [np.array(Image.open(image["path"])) for image in probeimages] 
 print("Gallery Set's Images' size:", {g.shape for g in galleryimagedata}) #This line prints the size of the images of Gallery Set. 
 print("Probe Set's Images' size:", {p.shape for p in probeimagedata}, "\n") #This line prints the size of the images of Probe Set and a new line.
 
-model = FaceAnalysis(name = "buffalo_l", providers = ["CPUExecutionProvider"]) #This line uses and loads the pre-trained deep learning model's package.
+#FIX12: Only the face detector and the ArcFace recognition model are loaded. The default package also runs age/gender and two extra landmark models
+#       on every face, which this project never uses. Skipping them makes extraction much faster and does not change the embeddings.
+model = FaceAnalysis(name = "buffalo_l", providers = ["CPUExecutionProvider"], allowed_modules = ["detection", "recognition"]) #This line uses and loads the pre-trained deep learning model's package (detection + recognition only).
 model.prepare(ctx_id = -1) #This line prepares and runs the model on CPU.
 print("Pre-trained model ArcFace-ResNet50 is loaded successfully.") #This line prints the message if the model is downloaded and used successfully.
 warnings.filterwarnings("ignore", category = FutureWarning, module = "insightface.utils.face_align") #This line ignores and suppresses the warnings of the model.
 
 starttime = time.time() #This line records the start time of the embedding of the images of Gallery and Probe Sets. 
 #FIX3: extraction_embeddings() now returns ALL image paths plus the detected and fallback lists, so every image keeps its template.
-galleryembeddings, galleryall, gallerydetected, galleryfallback = (extraction_embeddings(galleryimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Gallery Set.
-probeembeddings, probeall, probedetected, probefallback = (extraction_embeddings(probeimages, model)) #This line uses the extraction_embeddings() function to extract the facial features of the images of Probe Set.
+galleryembeddings, galleryall, gallerydetected, galleryfallback = (extraction_embeddings(galleryimages, model, "Gallery Set images")) #This line uses the extraction_embeddings() function to extract the facial features of the images of Gallery Set.
+probeembeddings, probeall, probedetected, probefallback = (extraction_embeddings(probeimages, model, "Probe Set images")) #This line uses the extraction_embeddings() function to extract the facial features of the images of Probe Set.
 endtime = time.time() #This line records the end time of the embedding of the images of Gallery and Probe Sets.
 
 print("Gallery Set's Images' embeddings' size:", galleryembeddings.shape) #This line prints the embeddings' size of the images of Gallery Set.
