@@ -6,6 +6,18 @@ Or specify paths explicitly (each set may be split across several folders):
     python bonus.py --results . --gallery ./GallerySet ./__GallerySet --probe ./ProbeSet ./__ProbeSet
 Choose another condition with --condition (noisy, profile, blurry, occluded, or weakest):
     python bonus.py --condition weakest
+
+Tests (--test): denoising, flip, simhash, flip_simhash, or all (default).
+    flip_simhash = flip-TTA features + probe-set mean centering + SimHash (the teammate's method).
+SimHash options (simhash and flip_simhash tests):
+    --center probe|gallery|none   probe = probe-set mean centering (default); none = original simhash test
+    --whiten 256 --whiten_power 0.5   optional PCA whitening fit on the gallery (0 = off, the default)
+    --bits 4096                    template length (default 2048)
+    --seed 700 1 2 3               one result per seed, to check the delta d' is stable
+Examples:
+    python bonus.py --test flip_simhash --bits 4096 --seed 700 1 2 3
+    python bonus.py --test flip_simhash --reuse_flip --whiten 256 --whiten_power 0.5 --bits 4096
+    (--reuse_flip reuses the flip-TTA features saved by the previous run instead of extracting them again)
 Dependencies: numpy pandas matplotlib pillow opencv-python insightface onnxruntime.
 Original Q7 files are read-only; all new outputs go to bonus_results by default.
 """
@@ -178,6 +190,31 @@ def extract_modified(paths, model, method, original):
     return np.asarray(features, dtype=np.float32)
 
 
+def simhash_bits(gfeat, pfeat, center, whiten, whiten_power, bits, seed):
+    """Random-hyperplane (SimHash) binary templates, with the optional steps from the teammate's version.
+    center: 'none'    -> no centering (the original simhash test)
+            'gallery' -> gallery AND probes centered on the gallery mean
+            'probe'   -> gallery centered on the gallery mean, probes centered on their OWN mean
+                         (probe-set mean centering; removes the shift that a probe condition such as profile
+                          adds to every probe embedding; uses no subject IDs)
+    whiten: >0 = PCA-whiten to this many dims, fit on the gallery only; whiten_power 1 = full, 0.5 = partial."""
+    gfeat = np.asarray(gfeat, dtype=np.float32)
+    pfeat = np.asarray(pfeat, dtype=np.float32)
+    if center == 'none':
+        gz, pz = gfeat, pfeat
+    else:
+        mu = gfeat.mean(axis=0)
+        gz = gfeat - mu
+        pz = pfeat - (pfeat.mean(axis=0) if center == 'probe' else mu)
+    if whiten > 0:
+        evals, evecs = np.linalg.eigh(np.cov(gz, rowvar=False))
+        top = np.argsort(evals)[::-1][:min(whiten, gz.shape[1])]
+        T = (evecs[:, top] * (evals[top] + 1e-6) ** (-whiten_power / 2)).astype(np.float32)
+        gz, pz = gz @ T, pz @ T
+    W = np.random.default_rng(seed).standard_normal((gz.shape[1], bits)).astype(np.float32)
+    return gz @ W > 0, pz @ W > 0
+
+
 def save_test(out, name, gb, pb, gm, pm, gl, pl, baseline):
     folder = out / name
     folder.mkdir(parents=True, exist_ok=True)
@@ -211,9 +248,21 @@ def main():
     ap.add_argument('--gallery', type=Path, nargs='+', help='One or more GallerySet folders')
     ap.add_argument('--probe', type=Path, nargs='+', help='One or more ProbeSet folders')
     ap.add_argument('--out', type=Path, default=Path('bonus_results'))
-    ap.add_argument('--test', choices=['all', 'denoising', 'flip', 'simhash'], default='all')
+    ap.add_argument('--test', choices=['all', 'denoising', 'flip', 'simhash', 'flip_simhash'], default='all',
+                    help='flip_simhash = flip-TTA features + SimHash (the teammate\'s combination)')
     ap.add_argument('--condition', choices=list(CONDITIONS.values()) + ['weakest'], default='profile',
                     help='Probe condition to improve (default: profile)')
+    # SimHash settings (used by the simhash and flip_simhash tests)
+    ap.add_argument('--center', choices=['none', 'gallery', 'probe'], default='probe',
+                    help="none = original simhash test; gallery = center both sets on the gallery mean; "
+                         "probe = probe-set mean centering (default, teammate's --center_probe)")
+    ap.add_argument('--whiten', type=int, default=0, help='PCA-whiten to this many dims (fit on gallery) before hashing; 0 = off')
+    ap.add_argument('--whiten_power', type=float, default=1.0, help='1 = full whitening, 0.5 = partial (only used with --whiten > 0)')
+    ap.add_argument('--bits', type=int, default=2048, help='SimHash template length in bits')
+    ap.add_argument('--seed', type=int, nargs='+', default=[700],
+                    help='Random seed(s) for the hyperplanes; give several (e.g. --seed 700 1 2 3) to check stability')
+    ap.add_argument('--reuse_flip', action='store_true',
+                    help='Reuse flip-TTA features saved by an earlier run (flip_features_<condition>.npz in --out)')
     args = ap.parse_args()
     if args.out.resolve() == args.results.resolve():
         ap.error('Choose an output directory separate from the baseline results.')
@@ -226,38 +275,76 @@ def main():
         print(f'Note: the bonus rules ask for the weakest condition from Q7 ({weakest}); this run targets {target}.')
     args.out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame([{'condition': k, 'd_prime': v[0]} for k,v in base.items()]).to_csv(args.out / 'baseline_d_prime.csv', index=False)
-    tests = ['denoising', 'flip', 'simhash'] if args.test == 'all' else [args.test]
+    tests = ['denoising', 'flip', 'simhash', 'flip_simhash'] if args.test == 'all' else [args.test]
     comparison = args.out / 'comparison.csv'
     rows = []
     if args.test != 'all' and comparison.exists():
         prior = pd.read_csv(comparison)
         if {'condition', 'baseline_d_prime', 'method'}.issubset(prior.columns):
-            keep = prior.condition.eq(target) & np.isclose(prior.baseline_d_prime, baseline, rtol=0, atol=1e-10) & ~prior.method.isin(tests)
+            base_method = prior.method.astype(str).str.split('_seed').str[0]
+            keep = prior.condition.eq(target) & np.isclose(prior.baseline_d_prime, baseline, rtol=0, atol=1e-10) & ~base_method.isin(tests)
             rows = prior.loc[keep].to_dict('records')
+    hash_settings = (f"center={args.center}, whiten={args.whiten}"
+                     + (f" (power {args.whiten_power})" if args.whiten > 0 else "") + f", bits={args.bits}")
     model = None
+    flip_cache = args.out / f'flip_features_{target}.npz'
+    flip_feats = None  # (gallery, probe) flip-TTA features, shared by the flip and flip_simhash tests
+
+    def get_model_and_paths():
+        nonlocal model
+        if model is None:
+            paths = project_paths(args.project) if args.project.exists() else {}
+            get_model_and_paths.gp = image_paths(args.gallery or paths.get('galleryset'), gl)
+            get_model_and_paths.pp = image_paths(args.probe or paths.get('probeset'), pl)
+            from insightface.app import FaceAnalysis
+            model = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'],
+                                 allowed_modules=['detection', 'recognition'])  # same embeddings, faster
+            model.prepare(ctx_id=-1)  # same as Project.py
+        return model, get_model_and_paths.gp, get_model_and_paths.pp
+
+    def get_flip_features():
+        nonlocal flip_feats
+        if flip_feats is None:
+            if args.reuse_flip and flip_cache.exists():
+                z = np.load(flip_cache, allow_pickle=False)
+                if list(z['gl']) == gl and list(z['pl']) == pl:
+                    flip_feats = (z['g'], z['p'])
+                    print(f'Loaded cached flip-TTA features from {flip_cache}')
+            if flip_feats is None:
+                m, gp, pp = get_model_and_paths()
+                flip_feats = (extract_modified(gp, m, 'flip', gf), extract_modified(pp, m, 'flip', pf))
+                np.savez(flip_cache, g=flip_feats[0], p=flip_feats[1], gl=np.array(gl), pl=np.array(pl))
+        return flip_feats
+
     for method in tests:
-        try:
-            if method == 'simhash':
-                # Fixed shared random hyperplanes; no denoising, flip or extra centering.
-                W = np.random.default_rng(700).standard_normal((512, 2048)).astype(np.float32)
-                gb, pb = gf @ W > 0, pf @ W > 0
-            else:
-                if model is None:
-                    paths = project_paths(args.project) if args.project.exists() else {}
-                    gp = image_paths(args.gallery or paths.get('galleryset'), gl)
-                    pp = image_paths(args.probe or paths.get('probeset'), pl)
-                    from insightface.app import FaceAnalysis
-                    model = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])
-                    model.prepare(ctx_id=-1)  # same as Project.py
-                g2 = extract_modified(gp, model, method, gf)
-                p2 = extract_modified(pp, model, method, pf)
-                gb, pb = g2 >= 0, p2 >= 0
-            rows.append(save_test(args.out, method, gb, pb, gm, pm, gl, pl, baseline))
-        except Exception as e:
-            print(f'{method} FAILED: {e}')
-            rows.append({'method': method, 'baseline_d_prime': baseline, 'status': f'failed: {e}'})
-        rows[-1]['condition'] = target
-        pd.DataFrame(rows).to_csv(args.out / 'comparison.csv', index=False)
+        # simhash and flip_simhash run once per seed; the other tests run once.
+        runs = [(s, f'{method}_seed{s}' if len(args.seed) > 1 else method) for s in args.seed] \
+            if method in ('simhash', 'flip_simhash') else [(None, method)]
+        for seed, name in runs:
+            try:
+                if method == 'simhash':
+                    # SimHash on the original Project.py features (no denoising, no flip).
+                    gb, pb = simhash_bits(gf, pf, args.center, args.whiten, args.whiten_power, args.bits, seed)
+                elif method == 'flip_simhash':
+                    # Teammate's combination: flip-TTA features (with padded re-detection) + centering + SimHash.
+                    g2, p2 = get_flip_features()
+                    gb, pb = simhash_bits(g2, p2, args.center, args.whiten, args.whiten_power, args.bits, seed)
+                elif method == 'flip':
+                    g2, p2 = get_flip_features()
+                    gb, pb = g2 >= 0, p2 >= 0
+                else:
+                    m, gp, pp = get_model_and_paths()
+                    g2 = extract_modified(gp, m, method, gf)
+                    p2 = extract_modified(pp, m, method, pf)
+                    gb, pb = g2 >= 0, p2 >= 0
+                rows.append(save_test(args.out, name, gb, pb, gm, pm, gl, pl, baseline))
+                if method in ('simhash', 'flip_simhash'):
+                    rows[-1]['settings'] = f'{hash_settings}, seed={seed}'
+            except Exception as e:
+                print(f'{name} FAILED: {e}')
+                rows.append({'method': name, 'baseline_d_prime': baseline, 'status': f'failed: {e}'})
+            rows[-1]['condition'] = target
+            pd.DataFrame(rows).to_csv(args.out / 'comparison.csv', index=False)
     print(pd.DataFrame(rows).to_string(index=False))
     if any(r['status'] != 'ok' for r in rows):
         print('One or more experiments failed; see comparison.csv.')

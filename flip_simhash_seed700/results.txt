@@ -1,0 +1,22 @@
+python bonus.py --test flip_simhash --reuse_flip --center probe --whiten 160 --whiten_power 1.0 --bits 16384 --seed 700 1 2 3
+Baseline noisy    : d' = 10.027071
+Baseline profile  : d' = 7.588349
+Baseline blurry   : d' = 16.727826
+Baseline occluded : d' = 12.772262
+Weakest in Q7: profile; target condition: profile; baseline d' = 7.588349
+Loaded cached flip-TTA features from bonus_results\flip_features_profile.npz
+flip_simhash_seed700: d'=9.139281, change=+1.550932
+flip_simhash_seed1: d'=9.145099, change=+1.556750
+flip_simhash_seed2: d'=9.158664, change=+1.570316
+flip_simhash_seed3: d'=9.115170, change=+1.526822
+              method  bits  baseline_d_prime  revised_d_prime  delta_d_prime  bonus_threshold_met status condition                                                   settings
+           denoising   512          7.588349         7.111024      -0.477325                False     ok   profile                                                        NaN
+                flip   512          7.588349         7.711496       0.123147                False     ok   profile                                                        NaN
+     simhash_seed700  2048          7.588349         8.208170       0.619821                False     ok   profile                center=probe, whiten=0, bits=2048, seed=700
+       simhash_seed1  2048          7.588349         8.268058       0.679709                False     ok   profile                  center=probe, whiten=0, bits=2048, seed=1
+       simhash_seed2  2048          7.588349         8.292373       0.704024                False     ok   profile                  center=probe, whiten=0, bits=2048, seed=2
+       simhash_seed3  2048          7.588349         8.350472       0.762123                False     ok   profile                  center=probe, whiten=0, bits=2048, seed=3
+flip_simhash_seed700 16384          7.588349         9.139281       1.550932                 True     ok   profile center=probe, whiten=160 (power 1.0), bits=16384, seed=700
+  flip_simhash_seed1 16384          7.588349         9.145099       1.556750                 True     ok   profile   center=probe, whiten=160 (power 1.0), bits=16384, seed=1
+  flip_simhash_seed2 16384          7.588349         9.158664       1.570316                 True     ok   profile   center=probe, whiten=160 (power 1.0), bits=16384, seed=2
+  flip_simhash_seed3 16384          7.588349         9.115170       1.526822                 True     ok   profile   center=probe, whiten=160 (power 1.0), bits=16384, seed=3
