@@ -30,7 +30,7 @@ def extraction_embeddings(image_list, mod):
         img = np.array(img) #This line converts the image into a Numpy array.
         img = img[:, :, ::-1].copy() #This line reverses the image format and creates a copy of the image array for InsightFace format.
         faces = mod.get(img) #This line uses the pre-trained deep learning model to detect faces in images and identifies facial landmarks.
-	#This if-statement with 3 lines checks if the image has a face.
+	    #This if-statement with 3 lines checks if the image has a face.
         if (len(faces) == 0):
             failedimages.append(imagepath) #This line appends or includes the failed images' paths in the failedimages variable.
             continue #This line continues by skipping this condition and checks the next image.
@@ -70,7 +70,7 @@ def binary_csv_results(embeddings, subjectids, imageids, name):
     binarydf.to_csv(f"{name}_binary.csv", index = False) #This line writes the binary DataFrame that is saved in the CSV file and removes the row labels.
 
 """
-These 32 lines that are below this multi-line comment define the probe_csv_results() function that uses the probe set's condition to find the score matrix, display the histogram, and calculate and return the decidability index value.
+These 34 lines that are below this multi-line comment define the probe_csv_results() function that uses the probe set's condition to find the score matrix, display the histogram, and calculate and return the decidability index value.
 """ 
 def probe_csv_results(probeset, imageid):
     scorematrixprobe = np.zeros((probeset.shape[0], probeset.shape[0])) #This line creates a 2D matrix of the given shape with zeros.
@@ -91,6 +91,8 @@ def probe_csv_results(probeset, imageid):
     nondiagonal = ~np.eye(scorematrixprobe.shape[0], dtype = bool) #This line extracts the non-diagonal values of the score matrix and ignores the diagonal.
     impostorscores = scorematrixprobe[nondiagonal] #This line finds the imposter scores by returning an array of impostor scores of the score matrix.
     decidabilityindex = ((np.sqrt(2) * np.abs(np.mean(genuinescores) - np.mean(impostorscores)))/(np.sqrt((np.std(genuinescores) ** 2) + (np.std(impostorscores) ** 2)))) #This line uses the decidability index value formula to calculate the decidability index value.
+    print(f"Number of genuine scores of the Score Matrix Img{imageid} =", len(genuinescores)) #This line prints the number of genuine scores of the score matrix.
+    print(f"Number of impostor scores of the Score Matrix Img{imageid} =", len(impostorscores)) #This line prints the number of impostor scores of the score matrix.
     print(f"The d' value of the Score Matrix Img{imageid} =", decidabilityindex, "\n") #This line prints the decidability index value and a new line.
     
     plt.figure(figsize = (8,5)) #This line increases the width and the height of the figure/image.
