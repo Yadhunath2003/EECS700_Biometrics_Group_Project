@@ -2,8 +2,6 @@
 The tests target the PROFILE probe condition (img3) by default.
 Run Project.py first, then run this script from the same working directory:
     python bonus.py
-Or specify paths explicitly (each set may be split across several folders):
-    python bonus.py --results . --gallery ./GallerySet ./__GallerySet --probe ./ProbeSet ./__ProbeSet
 Choose another condition with --condition (noisy, profile, blurry, occluded, or weakest):
     python bonus.py --condition weakest
 
@@ -224,7 +222,7 @@ def save_test(out, name, gb, pb, gm, pm, gl, pl, baseline):
         df = pd.DataFrame(bits.astype(np.uint8), columns=range(1, bits.shape[1]+1))
         df.insert(0, 'ImageID', meta.ImageID.to_numpy())
         df.insert(0, 'SubjectID', meta.SubjectID.to_numpy())
-        df.to_csv(folder / f'{stem}_binary.csv', index=False)
+        df.to_csv(folder / f'Bonus_{stem}_binary.csv', index=False)
     pd.DataFrame(A.astype(np.int32), index=pl, columns=gl).to_csv(folder / 'score_matrix.csv')
     bins = np.linspace(min(gen.min(), imp.min())-.5, max(gen.max(), imp.max())+.5, 51)
     plt.figure(figsize=(8, 5))
